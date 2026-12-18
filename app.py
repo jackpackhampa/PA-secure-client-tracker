@@ -2,6 +2,7 @@ import sqlite3
 import os
 import time
 from collections import defaultdict, deque
+from contextlib import contextmanager
 from functools import wraps
 from datetime import datetime, timezone
 
@@ -23,6 +24,8 @@ DATABASE = os.path.join(app.instance_path, 'tracker.db')
 VALID_SEVERITIES = ('Low', 'Medium', 'High')
 VALID_STATUSES = ('Open', 'In Progress', 'Closed')
 
+MAX_USERNAME_LENGTH = 50
+MIN_PASSWORD_LENGTH = 8
 MAX_TITLE_LENGTH = 200
 MAX_DESCRIPTION_LENGTH = 5000
 
@@ -90,6 +93,23 @@ def init_db_command():
     print('Database initialised.')
 
 
+@contextmanager
+def db_transaction():
+    """Run database writes as one unit: commit if the block succeeds,
+    roll back if anything in it raises, so no partial record is ever saved.
+
+        with db_transaction() as db:
+            db.execute(...)
+    """
+    db = get_db()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 with app.app_context():
     init_db()
 
@@ -138,18 +158,21 @@ def register():
                 flash(error, 'error')
             return render_template('auth/register.html', username=username)
 
-        db = get_db()
         password_hash = generate_password_hash(password, method='pbkdf2:sha256')
-        db.execute(
-            'INSERT INTO users (username, password_hash) VALUES (?, ?)',
-            (username, password_hash)
-        )
-        db.commit()
-        user = db.execute(
-            'SELECT id FROM users WHERE username = ?', (username,)
-        ).fetchone()
+        try:
+            with db_transaction() as db:
+                cursor = db.execute(
+                    'INSERT INTO users (username, password_hash) VALUES (?, ?)',
+                    (username, password_hash)
+                )
+        except sqlite3.IntegrityError:
+            # The UNIQUE constraint caught a duplicate the check above missed,
+            # e.g. two people registering the same name at the same moment.
+            flash('Username already taken.', 'error')
+            return render_template('auth/register.html', username=username)
+
         session.clear()
-        session['user_id'] = user['id']
+        session['user_id'] = cursor.lastrowid
         session['username'] = username
         flash('Account created. Welcome!', 'success')
         return redirect(url_for('dashboard'))
@@ -272,14 +295,13 @@ def new_issue():
             )
 
         now = datetime.now(timezone.utc).isoformat()
-        db = get_db()
-        db.execute(
-            'INSERT INTO issues'
-            ' (title, description, severity, status, user_id, created_at, updated_at)'
-            ' VALUES (?, ?, ?, ?, ?, ?, ?)',
-            (title, description, severity, status, session['user_id'], now, now)
-        )
-        db.commit()
+        with db_transaction() as db:
+            db.execute(
+                'INSERT INTO issues'
+                ' (title, description, severity, status, user_id, created_at, updated_at)'
+                ' VALUES (?, ?, ?, ?, ?, ?, ?)',
+                (title, description, severity, status, session['user_id'], now, now)
+            )
         flash('Issue created.', 'success')
         return redirect(url_for('dashboard'))
 
@@ -338,12 +360,12 @@ def edit_issue(id):
             )
 
         now = datetime.now(timezone.utc).isoformat()
-        db.execute(
-            'UPDATE issues SET title=?, description=?, severity=?, status=?, updated_at=?'
-            ' WHERE id=? AND user_id=?',
-            (title, description, severity, status, now, id, session['user_id'])
-        )
-        db.commit()
+        with db_transaction() as db:
+            db.execute(
+                'UPDATE issues SET title=?, description=?, severity=?, status=?, updated_at=?'
+                ' WHERE id=? AND user_id=?',
+                (title, description, severity, status, now, id, session['user_id'])
+            )
         flash('Issue updated.', 'success')
         return redirect(url_for('view_issue', id=id))
 
@@ -360,12 +382,11 @@ def edit_issue(id):
 @app.route('/issues/<int:id>/delete', methods=['POST'])
 @login_required
 def delete_issue(id):
-    db = get_db()
-    result = db.execute(
-        'DELETE FROM issues WHERE id = ? AND user_id = ?',
-        (id, session['user_id'])
-    )
-    db.commit()
+    with db_transaction() as db:
+        result = db.execute(
+            'DELETE FROM issues WHERE id = ? AND user_id = ?',
+            (id, session['user_id'])
+        )
     if result.rowcount == 0:
         abort(403)
     flash('Issue deleted.', 'success')
@@ -373,35 +394,45 @@ def delete_issue(id):
 
 
 # Validation helpers
+#
+# Small reusable field checks. Each returns an error message, or None when
+# the value is valid; validate() collects the messages for a whole form.
+
+def required_text(label, value, max_length=None, min_length=None):
+    if not value:
+        return f'{label} is required.'
+    if min_length is not None and len(value) < min_length:
+        return f'{label} must be at least {min_length} characters.'
+    if max_length is not None and len(value) > max_length:
+        return f'{label} must be {max_length} characters or fewer.'
+    return None
+
+
+def one_of(label, value, allowed):
+    if value not in allowed:
+        return f'{label} must be one of: {", ".join(allowed)}.'
+    return None
+
+
+def validate(*results):
+    """Return the error messages from a set of field checks, in order."""
+    return [message for message in results if message]
+
 
 def _validate_registration(username, password):
-    errors = []
-    if not username:
-        errors.append('Username is required.')
-    elif len(username) > 50:
-        errors.append('Username must be 50 characters or fewer.')
-    if not password:
-        errors.append('Password is required.')
-    elif len(password) < 8:
-        errors.append('Password must be at least 8 characters.')
-    return errors
+    return validate(
+        required_text('Username', username, max_length=MAX_USERNAME_LENGTH),
+        required_text('Password', password, min_length=MIN_PASSWORD_LENGTH),
+    )
 
 
 def _validate_issue(title, description, severity, status):
-    errors = []
-    if not title:
-        errors.append('Title is required.')
-    elif len(title) > MAX_TITLE_LENGTH:
-        errors.append(f'Title must be {MAX_TITLE_LENGTH} characters or fewer.')
-    if not description:
-        errors.append('Description is required.')
-    elif len(description) > MAX_DESCRIPTION_LENGTH:
-        errors.append(f'Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer.')
-    if severity not in VALID_SEVERITIES:
-        errors.append(f'Severity must be one of: {", ".join(VALID_SEVERITIES)}.')
-    if status not in VALID_STATUSES:
-        errors.append(f'Status must be one of: {", ".join(VALID_STATUSES)}.')
-    return errors
+    return validate(
+        required_text('Title', title, max_length=MAX_TITLE_LENGTH),
+        required_text('Description', description, max_length=MAX_DESCRIPTION_LENGTH),
+        one_of('Severity', severity, VALID_SEVERITIES),
+        one_of('Status', status, VALID_STATUSES),
+    )
 
 
 # Error handlers
@@ -414,6 +445,18 @@ def forbidden(e):
 @app.errorhandler(404)
 def not_found(e):
     return render_template('errors/404.html'), 404
+
+
+@app.errorhandler(sqlite3.Error)
+def database_error(e):
+    """Last line of defence for database failures not handled in a route:
+    log the details, undo any partial write, and show a generic error page
+    rather than a stack trace."""
+    app.logger.exception('Database error')
+    db = g.get('db')
+    if db is not None:
+        db.rollback()
+    return render_template('errors/500.html'), 500
 
 
 if __name__ == '__main__':

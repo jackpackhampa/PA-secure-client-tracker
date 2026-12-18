@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Something Went Wrong{% endblock %}
+
+{% block content %}
+<div class="error-page">
+  <div class="error-code">500</div>
+  <h2>Something Went Wrong</h2>
+  <p>We couldn't complete your request. Nothing was saved &mdash; please try again.</p>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Back to Dashboard</a>
+</div>
+{% endblock %}
