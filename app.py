@@ -1,5 +1,7 @@
 import sqlite3
 import os
+import time
+from collections import defaultdict, deque
 from functools import wraps
 from datetime import datetime, timezone
 
@@ -20,6 +22,25 @@ DATABASE = os.path.join(app.instance_path, 'tracker.db')
 
 VALID_SEVERITIES = ('Low', 'Medium', 'High')
 VALID_STATUSES = ('Open', 'In Progress', 'Closed')
+
+MAX_TITLE_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 5000
+
+# Login throttling: after this many failed attempts from one IP for one
+# username within the window, further attempts get 429 until it expires.
+MAX_FAILED_LOGINS = 10
+FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
+_failed_logins = defaultdict(deque)   # (ip, username) -> failure timestamps
+
+
+# Security headers
+
+@app.after_request
+def set_security_headers(response):
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Content-Security-Policy'] = "frame-ancestors 'none'"
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 # Database helpers
@@ -144,6 +165,11 @@ def login():
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
         password = request.form.get('password', '')
+        throttle_key = (request.remote_addr, username)
+
+        if _too_many_failed_logins(throttle_key):
+            flash('Too many failed login attempts. Please try again later.', 'error')
+            return render_template('auth/login.html', username=username), 429
 
         db = get_db()
         user = db.execute(
@@ -152,9 +178,11 @@ def login():
         ).fetchone()
 
         if user is None or not check_password_hash(user['password_hash'], password):
+            _failed_logins[throttle_key].append(time.monotonic())
             flash('Invalid username or password.', 'error')
             return render_template('auth/login.html', username=username)
 
+        _failed_logins.pop(throttle_key, None)
         session.clear()
         session['user_id'] = user['id']
         session['username'] = user['username']
@@ -163,7 +191,21 @@ def login():
     return render_template('auth/login.html', username='')
 
 
-@app.route('/logout')
+def _too_many_failed_logins(key):
+    """Drop failures older than the window; report whether the limit is reached."""
+    attempts = _failed_logins.get(key)
+    if not attempts:
+        return False
+    cutoff = time.monotonic() - FAILED_LOGIN_WINDOW_SECONDS
+    while attempts and attempts[0] < cutoff:
+        attempts.popleft()
+    if not attempts:
+        del _failed_logins[key]
+        return False
+    return len(attempts) >= MAX_FAILED_LOGINS
+
+
+@app.route('/logout', methods=['POST'])
 @login_required
 def logout():
     session.clear()
@@ -349,8 +391,12 @@ def _validate_issue(title, description, severity, status):
     errors = []
     if not title:
         errors.append('Title is required.')
+    elif len(title) > MAX_TITLE_LENGTH:
+        errors.append(f'Title must be {MAX_TITLE_LENGTH} characters or fewer.')
     if not description:
         errors.append('Description is required.')
+    elif len(description) > MAX_DESCRIPTION_LENGTH:
+        errors.append(f'Description must be {MAX_DESCRIPTION_LENGTH} characters or fewer.')
     if severity not in VALID_SEVERITIES:
         errors.append(f'Severity must be one of: {", ".join(VALID_SEVERITIES)}.')
     if status not in VALID_STATUSES:

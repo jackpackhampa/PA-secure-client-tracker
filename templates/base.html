@@ -12,7 +12,10 @@
     <div class="nav-right">
       {% if session.get('username') %}
         <span class="nav-user">{{ session.username }}</span>
-        <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-sm">Logout</a>
+        <form method="POST" action="{{ url_for('logout') }}" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">Logout</button>
+        </form>
       {% else %}
         <a href="{{ url_for('login') }}" class="btn btn-ghost btn-sm">Log In</a>
         <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm">Register</a>
