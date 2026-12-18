@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# macOS
+.DS_Store

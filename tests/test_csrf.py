@@ -9,9 +9,7 @@ All other test modules use CSRF disabled so they can POST without tokens.
 """
 
 import re
-import sqlite3
 
-import app as app_module
 from werkzeug.security import generate_password_hash
 from tests.conftest import open_db
 
@@ -78,7 +76,8 @@ class TestCSRFProtection:
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
         db.execute(
-            'INSERT INTO issues (title, description, severity, status, user_id, created_at, updated_at)'
+            'INSERT INTO issues'
+            ' (title, description, severity, status, user_id, created_at, updated_at)'
             ' VALUES (?,?,?,?,?,?,?)',
             ('My issue', 'desc', 'Low', 'Open', 1, now, now),
         )

@@ -1,0 +1,5 @@
+# Development and CI tools (not needed to run the app)
+-r requirements.txt
+pytest-cov>=7.0
+flake8>=7.0
+bandit>=1.8

@@ -14,7 +14,8 @@ import pytest
 from tests.conftest import register, register_and_login, create_issue, open_db
 
 
-@pytest.mark.xfail(strict=True, reason='A05: no X-Frame-Options / CSP frame-ancestors header (clickjacking)')
+@pytest.mark.xfail(strict=True,
+                   reason='A05: no X-Frame-Options / CSP frame-ancestors header (clickjacking)')
 def test_responses_forbid_framing(client):
     resp = client.get('/login')
     csp = resp.headers.get('Content-Security-Policy', '')
@@ -28,7 +29,8 @@ def test_responses_set_nosniff(client):
     assert resp.headers.get('X-Content-Type-Options') == 'nosniff'
 
 
-@pytest.mark.xfail(strict=True, reason='A01/CSRF: /logout accepts GET, so any page can log users out')
+@pytest.mark.xfail(strict=True,
+                   reason='A01/CSRF: /logout accepts GET, so any page can log users out')
 def test_logout_requires_post(client):
     register_and_login(client)
     resp = client.get('/logout')

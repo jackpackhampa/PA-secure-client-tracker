@@ -7,7 +7,7 @@ Verifies that:
 - Logout destroys the session
 """
 
-from tests.conftest import register, register_and_login, login
+from tests.conftest import register, register_and_login
 
 GENERIC_ERROR = b'Invalid username or password'
 

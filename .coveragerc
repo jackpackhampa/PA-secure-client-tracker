@@ -1,0 +1,13 @@
+[run]
+source = app
+branch = True
+
+[report]
+show_missing = True
+fail_under = 90
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+
+[html]
+directory = htmlcov

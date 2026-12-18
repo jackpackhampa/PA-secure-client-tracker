@@ -103,16 +103,7 @@ def register():
         username = request.form.get('username', '').strip()
         password = request.form.get('password', '')
 
-        errors = []
-        if not username:
-            errors.append('Username is required.')
-        elif len(username) > 50:
-            errors.append('Username must be 50 characters or fewer.')
-        if not password:
-            errors.append('Password is required.')
-        elif len(password) < 8:
-            errors.append('Password must be at least 8 characters.')
-
+        errors = _validate_registration(username, password)
         if not errors:
             db = get_db()
             existing = db.execute(
@@ -241,7 +232,8 @@ def new_issue():
         now = datetime.now(timezone.utc).isoformat()
         db = get_db()
         db.execute(
-            'INSERT INTO issues (title, description, severity, status, user_id, created_at, updated_at)'
+            'INSERT INTO issues'
+            ' (title, description, severity, status, user_id, created_at, updated_at)'
             ' VALUES (?, ?, ?, ?, ?, ?, ?)',
             (title, description, severity, status, session['user_id'], now, now)
         )
@@ -338,7 +330,20 @@ def delete_issue(id):
     return redirect(url_for('dashboard'))
 
 
-# Validation helper
+# Validation helpers
+
+def _validate_registration(username, password):
+    errors = []
+    if not username:
+        errors.append('Username is required.')
+    elif len(username) > 50:
+        errors.append('Username must be 50 characters or fewer.')
+    if not password:
+        errors.append('Password is required.')
+    elif len(password) < 8:
+        errors.append('Password must be at least 8 characters.')
+    return errors
+
 
 def _validate_issue(title, description, severity, status):
     errors = []

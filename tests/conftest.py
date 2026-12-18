@@ -2,6 +2,25 @@ import sqlite3
 import pytest
 import app as app_module
 from app import app
+from tests import perf_results
+
+
+# ---------------------------------------------------------------------------
+# Pytest hooks
+# ---------------------------------------------------------------------------
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        'markers', 'performance: response-time tests (select with -m performance)'
+    )
+
+
+def pytest_terminal_summary(terminalreporter):
+    lines = perf_results.summary_lines()
+    if lines:
+        terminalreporter.section('Response-time summary')
+        for line in lines:
+            terminalreporter.write_line(line)
 
 
 # ---------------------------------------------------------------------------
