@@ -92,7 +92,7 @@ class TestRegistrationValidation:
 
     def test_duplicate_username_rejected(self, client):
         register(client, 'alice', 'Password123')
-        client.get('/logout')  # register auto-logs in; clear session before second attempt
+        client.post('/logout')  # register auto-logs in; clear session before second attempt
         resp = client.post(
             '/register',
             data={'username': 'alice', 'password': 'AnotherPass123'},

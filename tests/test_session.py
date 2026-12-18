@@ -48,14 +48,14 @@ class TestLoginFlow:
 
     def test_failed_login_does_not_create_session(self, client):
         register(client)
-        client.get('/logout')
+        client.post('/logout')
         login(client, password='WrongPassword1')
         with client.session_transaction() as sess:
             assert 'user_id' not in sess
 
     def test_username_is_case_sensitive(self, client):
         register(client, username='Alice')
-        client.get('/logout')
+        client.post('/logout')
         resp = login(client, username='alice')
         assert b'Invalid username or password.' in resp.data
 
@@ -65,7 +65,7 @@ class TestSessionLifecycle:
     def test_login_replaces_previous_session_data(self, client):
         """Session fixation guard: login clears any pre-existing session keys."""
         register(client)
-        client.get('/logout')
+        client.post('/logout')
         with client.session_transaction() as sess:
             sess['planted'] = 'attacker-value'
         login(client)

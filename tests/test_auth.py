@@ -16,7 +16,7 @@ class TestLoginErrorMessages:
 
     def test_wrong_password_shows_generic_error(self, client):
         register(client, 'alice', 'RightPass123')
-        client.get('/logout')  # register auto-logs in; clear session before testing login errors
+        client.post('/logout')  # register auto-logs in; clear session before testing login errors
         resp = client.post(
             '/login',
             data={'username': 'alice', 'password': 'WrongPass999'},
@@ -26,7 +26,7 @@ class TestLoginErrorMessages:
 
     def test_wrong_password_does_not_reveal_password_hint(self, client):
         register(client, 'alice', 'RightPass123')
-        client.get('/logout')
+        client.post('/logout')
         resp = client.post(
             '/login',
             data={'username': 'alice', 'password': 'WrongPass999'},
@@ -92,13 +92,13 @@ class TestSessionLifecycle:
 
     def test_logout_redirects_to_login(self, client):
         register_and_login(client)
-        resp = client.get('/logout')
+        resp = client.post('/logout')
         assert resp.status_code == 302
         assert '/login' in resp.headers['Location']
 
     def test_dashboard_inaccessible_after_logout(self, client):
         register_and_login(client)
-        client.get('/logout')
+        client.post('/logout')
         resp = client.get('/dashboard')
         assert resp.status_code == 302
         assert '/login' in resp.headers['Location']

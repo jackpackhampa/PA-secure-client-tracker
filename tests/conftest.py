@@ -37,6 +37,7 @@ def client(monkeypatch, tmp_path):
     """
     db = str(tmp_path / 'test.db')
     monkeypatch.setattr(app_module, 'DATABASE', db)
+    app_module._failed_logins.clear()
     app.config.update({'TESTING': True, 'WTF_CSRF_ENABLED': False})
     with app.app_context():
         app_module.init_db()
@@ -56,6 +57,7 @@ def two_clients(monkeypatch, tmp_path):
     """
     db = str(tmp_path / 'shared.db')
     monkeypatch.setattr(app_module, 'DATABASE', db)
+    app_module._failed_logins.clear()
     app.config.update({'TESTING': True, 'WTF_CSRF_ENABLED': False})
     with app.app_context():
         app_module.init_db()
@@ -67,6 +69,7 @@ def csrf_client(monkeypatch, tmp_path):
     """Test client with CSRF protection enabled (A05 tests only)."""
     db = str(tmp_path / 'csrf.db')
     monkeypatch.setattr(app_module, 'DATABASE', db)
+    app_module._failed_logins.clear()
     app.config.update({'TESTING': True, 'WTF_CSRF_ENABLED': True})
     with app.app_context():
         app_module.init_db()
